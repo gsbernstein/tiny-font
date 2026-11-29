@@ -2,6 +2,7 @@
 #include <Font.hpp>
 #include <IBMFFonts/SolSans_75.h>
 #include <IBMFFonts/SolSans_75_MediumItalic.hpp>
+#include <IBMFFonts/SolSans_75_SmallItalic.hpp>
 #include <algorithm>
 #include <catch_amalgamated.hpp>
 #include <cmath>
@@ -384,6 +385,42 @@ TEST_CASE("IBMF italic uses exact baseline-anchored three-row bands for all face
     }
 }
 
+TEST_CASE("SolSans small custom italics preserve pixels, inversion and clipping",
+          "[ibmf][italic]") {
+    FontData fontData(SOLSANS_75_IBMF, SOLSANS_75_IBMF_LEN);
+    Font font(fontData, 0, true);
+    for (const auto &custom : solsans_small_italic::GLYPHS) {
+        const auto text = codePointToUtf8(static_cast<int>(custom.character));
+        Glyph metrics{};
+        const auto code = fontData.translate(custom.character);
+        REQUIRE(fontData.getFace(0)->getGlyph(code, metrics, false));
+        for (const auto &pos : {Pos(12, 8), Pos(-5, 8), Pos(28, 8), Pos(12, -12), Pos(12, 27)}) {
+            INFO("character " << static_cast<int>(custom.character) << " at " << pos.x << ","
+                              << pos.y);
+            TestCanvas normal(40, 40, WHITE_FILL);
+            const int end = drawLine(font, normal, pos.x, pos.y, text, true);
+            TestCanvas inverse(40, 40, BLACK_FILL);
+            CHECK(drawLine(font, inverse, pos.x, pos.y, text, true, true) == end);
+            const int up = (font.lineHeight() - font.getTextSize("T").height - 1) / 2;
+            const int baseline = pos.y + font.lineHeight() - up;
+            const int origin = pos.x + fontData.getFace(0)->getGlyphHOffset(code);
+            for (int y = 0; y < 40; ++y) {
+                for (int x = 0; x < 40; ++x) {
+                    const int col = x - origin + solsans_small_italic::ORIGIN;
+                    const int row = y - baseline + solsans_small_italic::BASELINE;
+                    const bool expected = row >= 0 && row < 24 && col >= 0 && col < 24 &&
+                                          (custom.rows[row] & (uint32_t{1} << col)) != 0;
+                    REQUIRE(normal.isBlack(x, y) == expected);
+                    REQUIRE(inverse.isBlack(x, y) != expected);
+                }
+            }
+            CHECK(normal.guardsIntact());
+            CHECK(inverse.guardsIntact());
+            CHECK(end >= origin + custom.right + 1);
+        }
+    }
+}
+
 TEST_CASE("SolSans medium custom italics preserve pixels, inversion and clipping",
           "[ibmf][italic]") {
     FontData fontData(SOLSANS_75_IBMF, SOLSANS_75_IBMF_LEN);
@@ -427,15 +464,40 @@ TEST_CASE("SolSans custom italics leave upright, fallback glyphs and other sizes
         Font original(fontData, face);
         Font custom(fontData, face, true);
         for (const bool italic : {false, true}) {
-            const std::string text = face == 1 && italic
-                                         ? "office affine fluff bdhklt fjord gjpqy Tiny"
-                                         : "AVWRYv 0123456789%(),:";
+            std::string text = "AVWRYv 0123456789%(),:";
+            if (face == 0 && italic) {
+                text = "B E F H J L N P R S T U b c d f g h i k l m n p q r w y 0 3 8 , .";
+            } else if (face == 1 && italic) {
+                text = "office affine fluff bdhklt fjord gjpqy Tiny";
+            }
             TestCanvas expected(600, 48, WHITE_FILL);
             TestCanvas actual(600, 48, WHITE_FILL);
             CHECK(drawLine(original, expected, 12, 8, text, italic) ==
                   drawLine(custom, actual, 12, 8, text, italic));
             CHECK(actual.to8bpp() == expected.to8bpp());
         }
+    }
+}
+
+TEST_CASE("SolSans small custom italic alphabet matches golden", "[ibmf][italic]") {
+    FontData fontData(SOLSANS_75_IBMF, SOLSANS_75_IBMF_LEN);
+    Font font(fontData, 0, true);
+    const std::string text = "ACDGIKMOQVWXYZ aejostuvxz 1245679%()/:";
+    const int W = font.getTextSize(text).width + 32;
+    const int H = font.lineHeight() + 20;
+    TestCanvas canvas(W, H, WHITE_FILL);
+    drawLine(font, canvas, 10, 10, text, true);
+    const auto pixels = canvas.to8bpp();
+    const std::string path = std::string(GOLDEN_DIR) + "/solsans_small_custom_italic.png";
+    int width = 0, height = 0;
+    std::vector<uint8_t> golden;
+    if (!Load8bpp(path.c_str(), width, height, golden)) {
+        REQUIRE(Save8bpp(path.c_str(), W, H, pixels.data()));
+        SUCCEED("Created custom small italic baseline; review and rerun");
+    } else {
+        REQUIRE(width == W);
+        REQUIRE(height == H);
+        ASSERT_IMAGE(path.c_str(), W, H, pixels.data(), golden.data());
     }
 }
 

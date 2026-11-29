@@ -42,28 +42,60 @@ auto pixelJSON(const Pixels &pixels) -> std::string {
 
 auto main(int argc, char **argv) -> int {
     try {
-        if (argc != 2 && argc != 3) {
-            throw std::runtime_error("Usage: italic-lab OUTPUT_DIRECTORY [GLYPH_JSON]");
+        int faceIndex = 1;
+        std::vector<std::string> positional;
+        for (int i = 1; i < argc; ++i) {
+            const std::string arg = argv[i];
+            if (arg == "--face") {
+                if (i + 1 >= argc) {
+                    throw std::runtime_error(
+                        "Usage: italic-lab [--face N] OUTPUT_DIRECTORY [GLYPH_JSON]");
+                }
+                const std::string val = argv[++i];
+                if (val == "0") {
+                    faceIndex = 0;
+                } else if (val == "1") {
+                    faceIndex = 1;
+                } else if (val == "2") {
+                    faceIndex = 2;
+                } else {
+                    throw std::runtime_error("Invalid --face value (expected 0, 1, or 2): " + val);
+                }
+            } else {
+                positional.push_back(arg);
+            }
         }
+        if (positional.size() != 1 && positional.size() != 2) {
+            throw std::runtime_error(
+                "Usage: italic-lab [--face N] OUTPUT_DIRECTORY [GLYPH_JSON]");
+        }
+        const std::string &outDir = positional[0];
+        const char *faceLabel = faceIndex == 0 ? "Small" : (faceIndex == 1 ? "Medium" : "Large");
+        const char *faceLabelLower =
+            faceIndex == 0 ? "small" : (faceIndex == 1 ? "medium" : "large");
+
+        std::filesystem::create_directories(outDir);
         std::string saved = "null";
-        {
-            const std::string source = argc == 3 ? argv[2] : DEFAULT_GLYPH_JSON;
+        if (positional.size() == 2 || faceIndex == 0 || faceIndex == 1) {
+            const std::string source =
+                positional.size() == 2
+                    ? positional[1]
+                    : (faceIndex == 0 ? DEFAULT_SMALL_GLYPH_JSON : DEFAULT_GLYPH_JSON);
             std::ifstream input(source);
             if (!input) {
                 throw std::runtime_error("Cannot open saved glyph JSON: " + source);
             }
-            std::filesystem::create_directories(argv[1]);
             saved.assign(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
             if (saved.find('<') != std::string::npos) {
                 throw std::runtime_error("Saved glyph JSON contains unsafe HTML characters");
             }
         }
         FontData data(SOLSANS_75_IBMF, SOLSANS_75_IBMF_LEN);
-        Font font(data, 1);
+        Font font(data, faceIndex);
         if (!font.isInitialized()) {
-            throw std::runtime_error("Medium font not initialized");
+            throw std::runtime_error(std::string(faceLabel) + " font not initialized");
         }
-        auto face = data.getFace(1);
+        auto face = data.getFace(faceIndex);
         std::map<char, Shape> shapes;
         for (int c = 32; c <= 126; ++c) {
             const auto code = data.translate(c);
@@ -97,10 +129,11 @@ auto main(int argc, char **argv) -> int {
             }
             shapes.emplace(static_cast<char>(c), std::move(shape));
         }
-        std::ofstream html(std::string(argv[1]) + "/italic-glyph-editor.html");
+        std::ofstream html(outDir + "/italic-glyph-editor.html");
         html.exceptions(std::ios::failbit | std::ios::badbit);
         html << R"HTML(<!doctype html><html lang="en"><meta charset="utf-8">
-<title>Medium hybrid italic glyph lab</title><style>
+<title>)HTML"
+             << faceLabel << R"HTML( hybrid italic glyph lab</title><style>
 body{font:15px system-ui;background:#eee;margin:24px auto;max-width:950px;padding:0 16px}
 section{background:white;border:1px solid #ccc;padding:18px;margin:16px 0}
 button,select{font:inherit;padding:6px;margin:3px}h1{font-size:24px}
@@ -113,7 +146,8 @@ svg{display:block;shape-rendering:crispEdges;background:white}
 .sample{margin:8px 0;overflow:auto}.sample svg{width:600px;height:28px}
 .zoom svg{width:720px;height:112px}p{line-height:1.5}.status{color:#694400}
 @media print{body{background:white}button,.editor{display:none}section{break-inside:avoid}}
-</style><h1>Medium hybrid italic glyph lab</h1>
+</style><h1>)HTML"
+             << faceLabel << R"HTML( hybrid italic glyph lab</h1>
 <p>Keep the three-row synthetic italic for ordinary letters; try custom pixels for capitals,
 digits, lowercase v and punctuation. Glyph origins, advances, existing pair kerning and italic end correction are
 unchanged. A replacement can still collide with its neighbours: the context previews
@@ -150,13 +184,14 @@ const shapes={
                  << "\":{upright:" << pixelJSON(it->second.upright)
                  << ",italic:" << pixelJSON(it->second.italic) << "}";
         }
-        html << "};\nconst saved=" << saved << ";\nconst runs=[";
-        const std::array<std::string, 10> samples = {
+        html << "};\nconst FACE=" << faceIndex << ";\nconst saved=" << saved << ";\nconst runs=[";
+        const std::array<std::string, 12> samples = {
             "AV VA AW WA VW WV AVATAR WAVE VIVID",  "A VERY WARM VIEW: V W A 0123456789",
             "2026 11:45 100% 1,234.56 78/90",       "some prose with a V and W in the same line.",
             "Vast waves move over a quiet valley.", "A0 V1 W2 3V 4W 5A 6789 (V), W.",
             "R Y v % ( ) , :   RY YR RV VR YV VY",  "River, very vivid: (YES), 25% (75%).",
-            "R: 1,234.56 (Y), 99%: v, v: (v)",      "vivid valleys, very warm: (over, under)."};
+            "R: 1,234.56 (Y), 99%: v, v: (v)",      "vivid valleys, very warm: (over, under).",
+            "ABCDEFGHI JKLMNOPQRSTUVWXYZ",          "abcdefghi jklmnopqrstuvwxyz"};
         for (size_t sample = 0; sample < samples.size(); ++sample) {
             const auto &text = samples[sample];
             if (sample) {
@@ -184,7 +219,8 @@ const shapes={
                 auto next = i + 1 == text.size() ? NO_GLYPH_CODE : data.translate(text[i + 1]);
                 FIX16 kern = 0;
                 if (face->ligKern(code, &next, &kern)) {
-                    throw std::runtime_error("Experiment sample requires a ligature");
+                    throw std::runtime_error(std::string("Experiment sample requires a ligature: ") +
+                                             c + (i + 1 < text.size() ? text[i + 1] : '?'));
                 }
                 const bool last = next == SPACE_CODE || next == NO_GLYPH_CODE;
                 atX += first ? face->getGlyphHOffset(code) : 0;
@@ -223,7 +259,7 @@ const shapes={
             html << "],end:" << nativeEnd << "}";
         }
         html << R"HTML(];
-const editable='AVWRYv%(),:0123456789',custom={},choice=document.getElementById('choice');
+const editable=Array.from({length:94},(_,i)=>String.fromCharCode(i+33)).join(''),custom={},choice=document.getElementById('choice');
 const key=([x,y])=>`${x},${y}`;
 function glyph(c){return custom[c]||shapes[c].italic;}
 function svg(pixels,w,h){
@@ -330,10 +366,12 @@ function trial(){
     custom[87]=shapes[87].upright.map(([x,y])=>[x+offsets[y],y]);
     refresh();
 }
-document.getElementById('trial').onclick=trial;
+const trialBtn=document.getElementById('trial');
+trialBtn.hidden=FACE!==1;trialBtn.disabled=FACE!==1;
+trialBtn.onclick=trial;
 function restoreSaved(){
     if(!saved)throw Error('No saved glyph export was supplied.');
-    for(const [field,value] of Object.entries({font:'SolSans_75',face:1,origin,baseline,width:W,height:H})){
+    for(const [field,value] of Object.entries({font:'SolSans_75',face:FACE,origin,baseline,width:W,height:H})){
         if(saved[field]!==value)throw Error('Saved glyph metadata mismatch: '+field);
     }
     if(!saved.glyphs||typeof saved.glyphs!=='object'||Array.isArray(saved.glyphs)){
@@ -374,16 +412,17 @@ document.getElementById('export').onclick=()=>{
     const glyphs=Object.fromEntries(Object.entries(custom).map(([c,pixels])=>
         [String.fromCharCode(Number(c)),pixels]));
     const output=document.getElementById('export-data');
-    output.value=JSON.stringify({font:'SolSans_75',face:1,origin,baseline,
+    output.value=JSON.stringify({font:'SolSans_75',face:FACE,origin,baseline,
         width:W,height:H,glyphs},null,2);
     document.getElementById('export-panel').hidden=false;
     output.focus();output.select();
 };
-if(saved)restoreSaved();else trial();
+if(saved)restoreSaved();else if(FACE===1)trial();else refresh();
 </script></html>)HTML";
         html.close();
         std::cout << "Verified " << samples.size()
-                  << " sample layouts and pixels against native medium italics.\n";
+                  << " sample layouts and pixels against native " << faceLabelLower
+                  << " italics.\n";
         return 0;
     } catch (const std::exception &error) {
         std::cerr << error.what() << '\n';

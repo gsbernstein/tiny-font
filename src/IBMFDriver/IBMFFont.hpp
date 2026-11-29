@@ -14,7 +14,7 @@ private:
     FontData *fontData_;
     int faceIndex_;
     bool isItalic_{false};
-    bool useSolSansMediumItalic_{false};
+    bool useSolSansCustomItalic_{false};
     // IBMFFace *face_;
 
     // Maximum size of an allocated buffer to do vsnprintf formatting
@@ -39,14 +39,21 @@ private:
                                         : -((-heightAboveBaseline + 2) / 3);
     }
 
+    struct CustomItalicGlyph {
+        int origin{0};
+        int baseline{0};
+        int right{0};
+        const uint32_t *rows{nullptr};
+    };
+
     auto drawSlantedGlyph(ibmf_defs::Bitmap &canvas, GlyphCode glyphCode, ibmf_defs::Pos atPos,
                           bool inverted, ibmf_defs::Glyph &glyphOut) const -> bool;
-    auto customItalicGlyph(GlyphCode glyphCode) const -> int;
+    auto customItalicGlyph(GlyphCode glyphCode) const -> CustomItalicGlyph;
 
 public:
-    Font(FontData &ibmfFont, int index, bool useSolSansMediumItalic = false) noexcept
+    Font(FontData &ibmfFont, int index, bool useSolSansCustomItalic = false) noexcept
         : fontData_(&ibmfFont), faceIndex_(index),
-          useSolSansMediumItalic_(useSolSansMediumItalic && index == 1) {}
+          useSolSansCustomItalic_(useSolSansCustomItalic && (index == 0 || index == 1)) {}
 
     ~Font() = default;
 

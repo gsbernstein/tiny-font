@@ -29,4 +29,5 @@ add_executable(italic-lab main.cpp)
 target_link_libraries(italic-lab PRIVATE tiny-font-italic-lab)
 target_compile_definitions(italic-lab PRIVATE
     DEFAULT_GLYPH_JSON="${TINY_FONT_ROOT}/src/IBMFFonts/SolSans_75_MediumItalic.json"
+    DEFAULT_SMALL_GLYPH_JSON="${TINY_FONT_ROOT}/src/IBMFFonts/SolSans_75_SmallItalic.json"
 )

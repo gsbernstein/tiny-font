@@ -5,16 +5,29 @@
 #include <algorithm>
 
 #include "IBMFFonts/SolSans_75_MediumItalic.hpp"
+#include "IBMFFonts/SolSans_75_SmallItalic.hpp"
 
-auto Font::customItalicGlyph(GlyphCode glyphCode) const -> int {
-    if (useSolSansMediumItalic_) {
-        for (size_t i = 0; i < solsans_italic::GLYPHS.size(); ++i) {
-            if (fontData_->translate(solsans_italic::GLYPHS[i].character) == glyphCode) {
-                return static_cast<int>(i);
+auto Font::customItalicGlyph(GlyphCode glyphCode) const -> CustomItalicGlyph {
+    if (!useSolSansCustomItalic_) {
+        return {};
+    }
+    const auto find = [this, glyphCode](int origin, int baseline,
+                                        const auto &glyphs) -> CustomItalicGlyph {
+        for (const auto &glyph : glyphs) {
+            if (fontData_->translate(glyph.character) == glyphCode) {
+                return {origin, baseline, glyph.right, glyph.rows.data()};
             }
         }
+        return {};
+    };
+    if (faceIndex_ == 0) {
+        return find(solsans_small_italic::ORIGIN, solsans_small_italic::BASELINE,
+                    solsans_small_italic::GLYPHS);
     }
-    return -1;
+    if (faceIndex_ == 1) {
+        return find(solsans_italic::ORIGIN, solsans_italic::BASELINE, solsans_italic::GLYPHS);
+    }
+    return {};
 }
 
 auto Font::ligKernUTF8Map(const std::string &line, LigKernMappingHandler handler) const -> void {
@@ -78,16 +91,15 @@ auto Font::drawSlantedGlyph(ibmf_defs::Bitmap &canvas, GlyphCode glyphCode, ibmf
     }
     glyphOut.metrics = metricsOnly.metrics;
 
-    const int customIndex = customItalicGlyph(glyphCode);
-    if (customIndex >= 0) {
-        const auto &custom = solsans_italic::GLYPHS[customIndex];
+    const CustomItalicGlyph custom = customItalicGlyph(glyphCode);
+    if (custom.rows != nullptr) {
         for (int row = 0; row < 24; ++row) {
-            const int y = atPos.y + row - solsans_italic::BASELINE;
+            const int y = atPos.y + row - custom.baseline;
             if (y < 0 || y >= canvas.dim.height) {
                 continue;
             }
             for (int col = 0; col < 24; ++col) {
-                const int x = atPos.x + col - solsans_italic::ORIGIN;
+                const int x = atPos.x + col - custom.origin;
                 if (!(custom.rows[row] & (uint32_t{1} << col)) || x < 0 || x >= canvas.dim.width) {
                     continue;
                 }
@@ -224,14 +236,14 @@ auto Font::drawSingleLineOfText(ibmf_defs::Bitmap &canvas, ibmf_defs::Pos pos,
                                           (kern / 64) - glyph.metrics.xoff
                                     : ((glyph.metrics.advance + kern) >> 6);
                     italicCorrection = isItalic_ ? slantShift(glyph.metrics.yoff) : 0;
-                    const int customIndex = isItalic_ ? customItalicGlyph(glyphCode) : -1;
-                    if (customIndex >= 0) {
+                    const CustomItalicGlyph custom =
+                        isItalic_ ? customItalicGlyph(glyphCode) : CustomItalicGlyph{};
+                    if (custom.rows != nullptr) {
                         const int uprightRight =
                             fontData_->getFace(faceIndex_)->getGlyphWidth(glyphCode) -
                             glyph.metrics.xoff;
                         italicCorrection =
-                            std::max(italicCorrection,
-                                     solsans_italic::GLYPHS[customIndex].right + 1 - uprightRight);
+                            std::max(italicCorrection, custom.right + 1 - uprightRight);
                     }
                 }
             }
