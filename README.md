@@ -23,19 +23,21 @@ shift left one pixel. The row placement is intentional rather than nearest-pixel
 angle rounding. Upright kerning and advances remain unchanged; the returned
 italic end position includes a correction using the same staircase.
 
-SolSans medium can additionally use 20 hand-edited italic glyphs by constructing
-`Font(data, 1, true)`. This option must only be enabled for `SolSans_75` face 1.
+SolSans small and medium can additionally use hand-edited italic glyphs by constructing
+`Font(data, 0, true)` (36 small glyphs) or `Font(data, 1, true)` (20 medium glyphs).
+This option must only be enabled for `SolSans_75` faces 0 and 1.
 Other faces and glyphs retain the synthetic staircase, and upright text is unaffected.
 Custom glyphs keep the original metrics, ligatures and kerning; end-of-run spacing
 also accounts for their rightmost ink.
 
-The editable source is `src/IBMFFonts/SolSans_75_MediumItalic.json`. Regenerate the
-compact row-mask header with `node scripts/generate-italic-overrides.mjs`, then
-format the generated header with clang-format.
+The editable sources are `src/IBMFFonts/SolSans_75_SmallItalic.json` and
+`src/IBMFFonts/SolSans_75_MediumItalic.json`. Regenerate the compact row-mask
+headers with `node scripts/generate-italic-overrides.mjs`, then format the
+generated headers with clang-format.
 
 ### Preserved glyph lab
 
-The reproducible medium glyph editor lives in [scripts/italic-lab](scripts/italic-lab).
+The reproducible glyph editor lives in [scripts/italic-lab](scripts/italic-lab).
 From this repository's root:
 
 ```sh
@@ -44,19 +46,21 @@ cmake --build scripts/italic-lab/build --target italic-lab
 scripts/italic-lab/build/italic-lab scripts/italic-lab/build
 ```
 
-Open `scripts/italic-lab/build/italic-glyph-editor.html` in a browser. It is
-self-contained and can be saved elsewhere. The generator loads the committed
-medium italic JSON by default; an optional second argument loads another export.
-It uses the current upright SolSans font and verifies its sample pixels and
-positions against the native synthetic renderer before writing the page.
+Pass `--face 0` (small) or `--face 2` (large) to target another face; the default
+is face 1 (medium). Open `scripts/italic-lab/build/italic-glyph-editor.html` in a
+browser. It is self-contained and can be saved elsewhere. The generator loads the
+committed small or medium italic JSON by default; an optional second argument loads
+another export. It uses the current upright SolSans font and verifies its sample
+pixels and positions against the native synthetic renderer before writing the page.
 The samples do not cover every pair or ligature combination.
 
 Edit pixels, inspect native-size and enlarged context samples, then use
 **Export custom glyphs** to copy the JSON back into
-`src/IBMFFonts/SolSans_75_MediumItalic.json`. Browser edits are previews only and
-are lost on reload unless exported. Custom overrides must retain at least one ink
-pixel, matching the header generator. Regenerate and format the header afterward,
-review the italic golden images, and rerun the IBMF italic tests:
+`src/IBMFFonts/SolSans_75_SmallItalic.json` or `src/IBMFFonts/SolSans_75_MediumItalic.json`.
+Browser edits are previews only and are lost on reload unless exported. Custom
+overrides must retain at least one ink pixel, matching the header generator.
+Regenerate and format the headers afterward, review the italic golden images, and
+rerun the IBMF italic tests:
 
 ```sh
 cmake --build tests/build --target tests_ibmf

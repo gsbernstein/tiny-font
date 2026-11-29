@@ -76,8 +76,11 @@ auto main(int argc, char **argv) -> int {
 
         std::filesystem::create_directories(outDir);
         std::string saved = "null";
-        if (positional.size() == 2 || faceIndex == 1) {
-            const std::string source = positional.size() == 2 ? positional[1] : DEFAULT_GLYPH_JSON;
+        if (positional.size() == 2 || faceIndex == 0 || faceIndex == 1) {
+            const std::string source =
+                positional.size() == 2
+                    ? positional[1]
+                    : (faceIndex == 0 ? DEFAULT_SMALL_GLYPH_JSON : DEFAULT_GLYPH_JSON);
             std::ifstream input(source);
             if (!input) {
                 throw std::runtime_error("Cannot open saved glyph JSON: " + source);
